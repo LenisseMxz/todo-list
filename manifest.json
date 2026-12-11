@@ -2,19 +2,19 @@
   "name": "TODO LIST",
   "short_name": "TODO",
   "description": "Una aplicación sencilla para organizar tareas.",
-  "start_url": "index.html",
-  "scope": "/todo-list/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "icons": [
     {
-      "src": "/todo-list/icons/icon_32.png",
+      "src": "./icons/icon_32.png",
       "sizes": "32x32",
       "type": "image/png"
     },
     {
-      "src": "/todo-list/icons/icon_512.png",
+      "src": "./icons/icon_512.png",
       "sizes": "512x512",
       "type": "image/png"
     }

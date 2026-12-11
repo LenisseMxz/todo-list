@@ -1,73 +1,103 @@
-const CACHE_NAME = "todolist-cache-v23";
+const CACHE_NAME = "todolist-cache-v25";
 const urlsToCache = [
-    "./",
-    "./index.html",
-    "./manifest.json",
-    "./sw.js",
-    "./css/styles.css",
-    "./js/vendor/supabase.js",
-    "./js/app.js",
-    "./js/task.js",
-    "./js/taskbox.js",
-    "./js/taskstorage.js",
-    "./js/supabase.js",
-    "./images/Black_and_white_squares.png",
-    "./icons/icon_32.png",
-    "./icons/icon_512.png"
-]
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./sw.js",
+  "./css/styles.css",
+  "./js/vendor/supabase.js",
+  "./js/app.js",
+  "./js/task.js",
+  "./js/taskbox.js",
+  "./js/taskstorage.js",
+  "./js/supabase.js",
+  "./images/Black_and_white_squares.png",
+  "./icons/icon_32.png",
+  "./icons/icon_512.png"
+];
 
-// self.addEventListener("install", event => {
-//   self.skipWaiting();
-//   event.waitUntil(
-//       caches.open(CACHE_NAME).then(cache => cache.addAll(urlsToCache))
-//   );
-// });
+async function cleanResponse(response) {
+  if (!response.redirected) return response;
+  const body = await response.blob();
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers
+  });
+}
 
 self.addEventListener("install", event => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache =>
-      Promise.all(
-        urlsToCache.map(url =>
-          cache.add(url).catch(err => console.error("FALLÓ:", url, err))
-        )
-      )
-    )
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      await Promise.all(
+        urlsToCache.map(async url => {
+          try {
+            const res = await fetch(url, { cache: "reload" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            await cache.put(url, await cleanResponse(res));
+          } catch (err) {
+            console.error("FALLÓ:", url, err);
+          }
+        })
+      );
+    })()
   );
 });
 
 self.addEventListener("activate", event => {
-  const cacheWhitelist = [CACHE_NAME];
   event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (!cacheWhitelist.includes(cacheName)) {
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches.keys()
+      .then(names =>
+        Promise.all(
+          names.filter(n => n !== CACHE_NAME).map(n => caches.delete(n))
+        )
+      )
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener("fetch", event => {
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
-          return response;
-        })
-        .catch(() => caches.match("./index.html"))
+      (async () => {
+        const getCached = async () =>
+          (await caches.match("./index.html")) || (await caches.match("./"));
+
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3000);
+
+          const response = await fetch(event.request, {
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+
+          if (response.status === 200) {
+            const clean = await cleanResponse(response);
+            const cache = await caches.open(CACHE_NAME);
+            cache.put("./index.html", clean.clone());
+            return clean;
+          }
+          return response.redirected ? await cleanResponse(response) : response;
+        } catch (err) {
+          const cached = await getCached();
+          return cached
+            ? await cleanResponse(cached)
+            : new Response("<h1>Sin conexión</h1>", {
+                headers: { "Content-Type": "text/html" }
+              });
+        }
+      })()
     );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then(response => {
-      return response || fetch(event.request);
-    })
+    caches.match(event.request).then(cached => cached || fetch(event.request))
   );
 });
