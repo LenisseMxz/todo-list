@@ -5,9 +5,34 @@ import { supabase } from "./supabase.js";
 
 // Registro del Service Worker
 if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js")
-        .then(() => console.log("Service Worker registrado"))
-        .catch(err => console.error("Error al registrar SW:", err));
+  window.addEventListener("load", async () => {
+    // 1. Desregistrar SW de orígenes viejos (túneles anteriores)
+    const regs = await navigator.serviceWorker.getRegistrations();
+    for (const reg of regs) {
+      const swUrl = reg.active?.scriptURL || reg.installing?.scriptURL || reg.waiting?.scriptURL;
+      if (swUrl && !swUrl.startsWith(location.origin)) {
+        await reg.unregister();
+      }
+    }
+
+    // 2. Registrar el actual
+    try {
+      await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+      console.log("Service Worker registrado");
+    } catch (err) {
+      console.error("Error al registrar SW:", err);
+    }
+
+    const { data } = await supabase.auth.getSession();
+        if (data.session) return; // the auth listener handles it
+
+        const savedId = localStorage.getItem("last_user_id");
+        if (!navigator.onLine && savedId) {
+            currentUser = { id: savedId };
+            showView("app");
+            await loadTasksForUser();
+        }
+  });
 }
 
 let myTaskbox = new Taskbox();
@@ -16,6 +41,14 @@ let currentUser = null;
 const tasksContainer = document.getElementById("tasks");
 const authView = document.getElementById("auth-view");
 const appView = document.getElementById("app-view");
+
+function saveLocalSession(user) {
+  if (user) {
+    localStorage.setItem("last_user_id", user.id);
+  } else {
+    localStorage.removeItem("last_user_id");
+  }
+}
 
 // Convierte un username a un correo derivado único
 function usernameToEmail(username) {
@@ -98,6 +131,7 @@ supabase.auth.onAuthStateChange(async (event, session) => {
     console.log("AUTH EVENT:", event, session?.user?.email);
 
     currentUser = session?.user ?? null;
+    saveLocalSession(currentUser);
 
     if (currentUser) {
         showView("app");
@@ -107,12 +141,6 @@ supabase.auth.onAuthStateChange(async (event, session) => {
         showView("auth");
         myTaskbox.tasks = [];
         renderTasks();
-
-        if (currentUser) {
-            localStorage.removeItem(`${CACHE_KEY}_${currentUser.id}`);
-            localStorage.removeItem(`${PENDING_KEY}_${currentUser.id}`);
-            localStorage.removeItem(`${PENDING_DELETE_KEY}_${currentUser.id}`);
-        }
     }
 });
 
@@ -140,6 +168,8 @@ document.getElementById("btn-add").addEventListener("click", async () => {
 document.getElementById("btn-logout").addEventListener("click", async () => {
     await supabase.auth.signOut();
 });
+
+
 
 // Al volver la conexión
 window.addEventListener("online", async () => {

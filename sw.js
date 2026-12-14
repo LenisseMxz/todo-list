@@ -1,4 +1,4 @@
-const CACHE_NAME = "todolist-cache-v25";
+const CACHE_NAME = "todolist-cache-v29";
 const urlsToCache = [
   "./",
   "./index.html",
@@ -17,12 +17,12 @@ const urlsToCache = [
 ];
 
 async function cleanResponse(response) {
-  if (!response.redirected) return response;
+  if (!response.redirected) return response.clone();
   const body = await response.blob();
   return new Response(body, {
     status: response.status,
     statusText: response.statusText,
-    headers: response.headers
+    headers: { "Content-Type": response.headers.get("Content-Type") || "text/html" }
   });
 }
 
@@ -36,7 +36,7 @@ self.addEventListener("install", event => {
           try {
             const res = await fetch(url, { cache: "reload" });
             if (!res.ok) throw new Error("HTTP " + res.status);
-            await cache.put(url, await cleanResponse(res));
+            await cache.put(url, res.clone());
           } catch (err) {
             console.error("FALLÓ:", url, err);
           }
@@ -66,14 +66,17 @@ self.addEventListener("fetch", event => {
     event.respondWith(
       (async () => {
         const getCached = async () =>
-          (await caches.match("./index.html")) || (await caches.match("./"));
+          (await caches.match("./index.html", { ignoreSearch: true, ignoreVary: true })) ||
+          (await caches.match("./", { ignoreSearch: true, ignoreVary: true })
+        );
 
         try {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 3000);
 
           const response = await fetch(event.request, {
-            signal: controller.signal
+            signal: controller.signal,
+            cache: "default"
           });
           clearTimeout(timer);
 
@@ -98,6 +101,19 @@ self.addEventListener("fetch", event => {
   }
 
   event.respondWith(
-    caches.match(event.request).then(cached => cached || fetch(event.request))
+    caches.match(event.request).then(cached => {
+      if (cached) return cached;
+
+      return fetch(event.request)
+        .then(async res => {
+          if (res && res.status === 200) {
+            const limpia = await cleanResponse(res.clone());
+            const cache = await caches.open(CACHE_NAME);
+            cache.put(event.request, limpia);
+          }
+          return res;
+        })
+        .catch(() => cached);
+    })
   );
 });

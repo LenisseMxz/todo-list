@@ -19,7 +19,7 @@ export async function saveTask(task, userId) {
         console.error('Error saving the tasks:', error);
         addToPendingQueue(task.taskTitle, userId);
     } else {
-        console.log('Task saved:', data);
+        console.log('Task saved:', task.taskTitle);
         addToCache(task.taskTitle, userId);
     }
 }
@@ -175,4 +175,11 @@ function addToPendingDeleteQueue(title, userId) {
 
 function clearPendingDeleteQueue(userId) {
     localStorage.removeItem(`${PENDING_DELETE_KEY}_${userId}`);
+}
+
+// --- Limpieza el cache del usuario ---
+export function clearUserCache(userId) {
+  localStorage.removeItem(`${CACHE_KEY}_${userId}`);
+  localStorage.removeItem(`${PENDING_KEY}_${userId}`);
+  localStorage.removeItem(`${PENDING_DELETE_KEY}_${userId}`);
 }
