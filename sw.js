@@ -1,4 +1,4 @@
-const CACHE_NAME = "todolist-cache-v29";
+const CACHE_NAME = "todolist-cache-v31";
 const urlsToCache = [
   "./",
   "./index.html",
@@ -11,6 +11,7 @@ const urlsToCache = [
   "./js/taskbox.js",
   "./js/taskstorage.js",
   "./js/supabase.js",
+  "./js/idb.js",
   "./images/Black_and_white_squares.png",
   "./icons/icon_32.png",
   "./icons/icon_512.png"
@@ -113,7 +114,7 @@ self.addEventListener("fetch", event => {
           }
           return res;
         })
-        .catch(() => cached);
+        .catch(() => new Response("", { status: 503 }))
     })
   );
 });
